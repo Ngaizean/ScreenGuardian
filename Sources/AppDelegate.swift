@@ -6,7 +6,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var monitor: ProcessMonitor!
     private var shield: ScreenShield!
     private var inputGuard: InputGuard!
-    private var auth: AuthManager!
     private var log: EventLog!
 
     private var isShielded = false
@@ -19,7 +18,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupSignalHandlers()
 
         log = EventLog()
-        auth = AuthManager()
         shield = ScreenShield()
         inputGuard = InputGuard()
         menuBar = MenuBarController()
@@ -28,20 +26,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         monitor.delegate = self
         menuBar.delegate = self
-        inputGuard.unlockHandler = { [weak self] in self?.requestUnlock() }
+        inputGuard.unlockHandler = { [weak self] in self?.deactivateShield() }
 
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
         if !AXIsProcessTrusted() {
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
             AXIsProcessTrustedWithOptions(options)
-        }
-
-        if Settings.shared.isFirstLaunch {
-            Settings.shared.isFirstLaunch = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                self?.promptSetPin()
-            }
         }
 
         monitor.start()
@@ -103,19 +94,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shieldDisplay = ""
     }
 
-    private func requestUnlock() {
-        inputGuard.stop()
-        auth.showPinDialog { [weak self] ok in
-            if ok {
-                self?.deactivateShield()
-            } else {
-                if self?.isShielded == true && Settings.shared.inputLockEnabled {
-                    self?.inputGuard.start()
-                }
-            }
-        }
-    }
-
     private func activateForAlreadyRunningRemoteSession() {
         guard !isShielded, let processName = monitor.activeProcesses.first else { return }
         activateShield(processName: processName, displayName: Settings.shared.displayName(for: processName))
@@ -130,19 +108,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         content.sound = .default
         let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req)
-    }
-
-    // MARK: - First launch
-
-    private func promptSetPin() {
-        let alert = NSAlert()
-        alert.messageText = "欢迎使用 ScreenGuardian"
-        alert.informativeText = "建议设置 PIN 码以防止旁人关闭黑屏。\n\n你也可以稍后在菜单栏中设置。"
-        alert.addButton(withTitle: "设置 PIN 码")
-        alert.addButton(withTitle: "稍后")
-        if alert.runModal() == .alertFirstButtonReturn {
-            auth.showSetPinDialog { _ in }
-        }
     }
 }
 
@@ -163,7 +128,7 @@ extension AppDelegate: ProcessMonitorDelegate {
 extension AppDelegate: MenuBarControllerDelegate {
     func didToggleShield() {
         if isShielded {
-            requestUnlock()
+            deactivateShield()
         } else {
             isShielded = true
             shieldTrigger = "manual"
@@ -190,10 +155,6 @@ extension AppDelegate: MenuBarControllerDelegate {
         Settings.shared.pauseUntil = nil
         monitor.start()
         menuBar.updateState(.monitoring)
-    }
-
-    func didRequestSetPin() {
-        auth.showSetPinDialog { _ in }
     }
 
     func didRequestSettings() {

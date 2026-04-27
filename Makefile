@@ -3,12 +3,13 @@ BUNDLE  = $(APP).app
 BUILD   = build
 SRC     = Sources
 RES     = Resources
+RELEASE = release
 
 ARCH   := $(shell uname -m)
 SDK    := $(shell xcrun --show-sdk-path)
 SOURCES := $(shell find $(SRC) -name '*.swift')
 
-.PHONY: all clean run install uninstall dmg verify
+.PHONY: all clean run install uninstall dmg package verify
 
 all: $(BUILD)/$(BUNDLE)
 
@@ -32,7 +33,7 @@ $(BUILD)/$(BUNDLE): $(SOURCES) $(RES)/Info.plist
 	@echo "Build complete: $(BUILD)/$(BUNDLE)"
 
 clean:
-	rm -rf $(BUILD) release
+	rm -rf $(BUILD) $(RELEASE)
 
 run: all
 	open $(BUILD)/$(BUNDLE)
@@ -44,6 +45,14 @@ install: all
 uninstall:
 	rm -rf /Applications/$(BUNDLE)
 	@echo "Uninstalled"
+
+package: all
+	@echo "Creating DMG..."
+	@mkdir -p $(RELEASE)
+	@rm -f $(RELEASE)/$(APP).dmg
+	@hdiutil create -volname "$(APP)" -srcfolder $(BUILD)/$(BUNDLE) -ov -format UDRW $(RELEASE)/$(APP).dmg >/dev/null 2>&1
+	@echo "DMG created: $(RELEASE)/$(APP).dmg"
+	@open $(RELEASE)
 
 dmg:
 	@bash scripts/package.sh --skip-sign

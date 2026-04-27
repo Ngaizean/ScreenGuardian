@@ -134,6 +134,6 @@ final class ProcessMonitor {
         guard detected.contains("UURemoteSession"), let lastUUHeartbeatAt else {
             return false
         }
-        return Date().timeIntervalSince(lastUUHeartbeatAt) < 30
+        return Date().timeIntervalSince(lastUUHeartbeatAt) < 5
     }
 }

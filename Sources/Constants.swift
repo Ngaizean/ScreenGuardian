@@ -2,7 +2,7 @@ import Cocoa
 import IOKit
 
 enum C {
-    static let pollingInterval: TimeInterval = 2.0
+    static let pollingInterval: TimeInterval = 1.0
     static let debounceConfirmCount = 1
     static let keychainService = "com.screenguardian"
     static let keychainAccount = "user_pin"

@@ -74,11 +74,12 @@ final class ScreenShield {
     static func recoverFromCrash() {
         LUTDisplayController.shared.restoreToDefault()
         DDCDisplayController.shared.restoreInputSourceToDefault()
-        DDCDisplayController.shared.restoreToVisibleBrightness()
 
         guard let data = try? Data(contentsOf: recoveryURL),
               let dict = try? JSONDecoder().decode([String: Float].self, from: data),
               !dict.isEmpty else { return }
+
+        DDCDisplayController.shared.restoreToVisibleBrightness()
 
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault,
