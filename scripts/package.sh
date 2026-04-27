@@ -1,6 +1,6 @@
 #!/bin/bash
 # ScreenGuardian DMG 打包脚本
-# 用法: ./scripts/package.sh [--skip-sign]
+# 用法: ./scripts/package.sh [--skip-sign] [--github-release]
 #
 # 需要:
 #   - DEVELOPER_ID 变量设置（或通过 --skip-sign 跳过签名）
@@ -17,9 +17,14 @@ set -euo pipefail
 cd "$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel 2>/dev/null || echo "$(dirname "$0")/..")"
 
 SKIP_SIGN=false
-if [[ "${1:-}" == "--skip-sign" ]]; then
-    SKIP_SIGN=true
-fi
+GITHUB_RELEASE=false
+for arg in "$@"; do
+    case "$arg" in
+        --skip-sign) SKIP_SIGN=true ;;
+        --github-release) GITHUB_RELEASE=true ;;
+        *) echo "未知参数: $arg"; exit 2 ;;
+    esac
+done
 
 VERSION=$(grep -A1 'CFBundleShortVersionString' Resources/Info.plist | tail -1 | sed 's/.*>\(.*\)<.*/\1/')
 APP_NAME="ScreenGuardian"
@@ -164,6 +169,30 @@ fi
 echo "=========================================="
 
 # Compute shasum for release notes
-echo ""
-echo "SHA256:"
-shasum -a 256 "${DMG_PATH}"
+SHA_PATH="${DMG_PATH}.sha256"
+shasum -a 256 "${DMG_PATH}" | tee "${SHA_PATH}"
+
+if [[ "$GITHUB_RELEASE" == true ]]; then
+    echo ""
+    echo "[release] 创建 GitHub Release..."
+    if ! command -v gh >/dev/null 2>&1; then
+        echo "❌ 未找到 gh CLI"
+        exit 1
+    fi
+    gh auth status >/dev/null
+
+    TAG="v${VERSION}"
+    if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+        git tag "$TAG"
+    fi
+    git push origin "$TAG"
+
+    if gh release view "$TAG" >/dev/null 2>&1; then
+        gh release upload "$TAG" "${DMG_PATH}" "${SHA_PATH}" --clobber
+    else
+        gh release create "$TAG" "${DMG_PATH}" "${SHA_PATH}" \
+            --title "ScreenGuardian ${VERSION}" \
+            --notes "未签名测试版 DMG。首次打开请右键选择打开；如显示器未恢复，可运行 /tmp/verify_ddc_input set 0x05 1。"
+    fi
+    echo "[release] 完成: ${TAG}"
+fi

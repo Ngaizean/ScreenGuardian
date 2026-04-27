@@ -79,6 +79,38 @@ final class DDCDisplayController {
         restoreInputSources(useRecoveryFile: true)
     }
 
+    func detectDisplays() -> [DisplayDetectionResult] {
+        let services = externalServices()
+        guard !services.isEmpty else {
+            return [DisplayDetectionResult(identifier: "显示器", currentInputSource: nil, recommendedStrategy: .unsupported, detail: "未发现 DDC/CI 外接显示器", testedAt: Date())]
+        }
+
+        return services.enumerated().map { index, service in
+            let input = readVCP(vcpInputSource, service: service)
+            let brightness = readVCP(vcpBrightness, service: service)
+            let strategy: DisplayPrivacyStrategy
+            let detail: String
+            if input != nil {
+                strategy = .inputSource
+                detail = "可读取输入源，推荐 VCP 0x60 输入源黑屏"
+            } else if brightness != nil || writeVCP(vcpBrightness, value: fallbackBrightness, service: service) {
+                strategy = .ddcBrightness
+                detail = "输入源不可读，推荐 DDC 亮度暗屏"
+            } else {
+                strategy = .unsupported
+                detail = "未检测到可用 DDC 黑屏能力"
+            }
+            return DisplayDetectionResult(identifier: "外接显示器 \(index + 1)", currentInputSource: input, recommendedStrategy: strategy, detail: detail, testedAt: Date())
+        }
+    }
+
+    func testInputSourceBlanking(seconds: Int, target: UInt16 = Settings.shared.ddcBlankInputSource) {
+        guard blankByInputSource(target: target) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(seconds, 1))) { [weak self] in
+            self?.restoreInputSource()
+        }
+    }
+
     func blackOut() -> Bool {
         let services = externalServices()
         guard !services.isEmpty else { return false }

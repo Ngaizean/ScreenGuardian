@@ -1,4 +1,5 @@
 build/
+release/
 verification_results/
 .DS_Store
 *.xcuserstate

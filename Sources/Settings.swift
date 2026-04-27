@@ -1,5 +1,33 @@
 import Foundation
 
+enum DisplayPrivacyStrategy: String, Codable {
+    case inputSource
+    case ddcBrightness
+    case iokitBrightness
+    case lut
+    case overlay
+    case unsupported
+
+    var displayName: String {
+        switch self {
+        case .inputSource: return "输入源黑屏"
+        case .ddcBrightness: return "DDC 暗屏"
+        case .iokitBrightness: return "IOKit 背光"
+        case .lut: return "Gamma/LUT"
+        case .overlay: return "黑窗回退"
+        case .unsupported: return "不支持"
+        }
+    }
+}
+
+struct DisplayDetectionResult: Codable {
+    var identifier: String
+    var currentInputSource: UInt16?
+    var recommendedStrategy: DisplayPrivacyStrategy
+    var detail: String
+    var testedAt: Date
+}
+
 final class Settings {
     static let shared = Settings()
     private let d = UserDefaults.standard
@@ -33,6 +61,24 @@ final class Settings {
     var inputLockEnabled: Bool {
         get { d.object(forKey: "inputLockEnabled") as? Bool ?? false }
         set { d.set(newValue, forKey: "inputLockEnabled") }
+    }
+
+    var displayDetectionEnabled: Bool {
+        get { d.object(forKey: "displayDetectionEnabled") as? Bool ?? true }
+        set { d.set(newValue, forKey: "displayDetectionEnabled") }
+    }
+
+    var displayDetectionResults: [DisplayDetectionResult] {
+        get {
+            guard let data = d.data(forKey: "displayDetectionResults"),
+                  let results = try? JSONDecoder().decode([DisplayDetectionResult].self, from: data) else { return [] }
+            return results
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                d.set(data, forKey: "displayDetectionResults")
+            }
+        }
     }
 
     var useDDCInputSourceBlanking: Bool {
